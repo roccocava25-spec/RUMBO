@@ -166,7 +166,7 @@ export default function App(){
   const say=(text,bad)=>setToast({text,bad})
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(trips))}catch{say('No se pudo guardar: el almacenamiento está lleno o bloqueado',true)}},[trips])
   useEffect(()=>{if(toast){const x=setTimeout(()=>setToast(null),3000);return()=>clearTimeout(x)}},[toast])
-  useEffect(()=>window.scrollTo(0,0),[tab,id])
+  useEffect(()=>{window.scrollTo(0,0)},[tab,id])
   const t=trips.find(x=>x.id===id)
   const save=p=>setTrips(all=>all.map(x=>x.id===id?{...x,...p}:x))
   const checkDates=v=>v.end>=v.start||(say('El regreso no puede ser antes de la salida',true),false)
