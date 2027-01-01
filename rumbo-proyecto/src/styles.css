@@ -32,7 +32,7 @@ input,select{display:block;width:100%;margin-top:4px;padding:11px;border:1px sol
 .app .tile{display:flex;gap:8px;align-items:center;justify-content:center;padding:18px 8px;border:1px solid #ffffff2b;border-radius:18px;background:none;font-weight:700}
 .app .tile.light{background:#c8efd3;color:#163328}
 .spotify{display:flex;gap:12px;align-items:center}.spotify div{flex:1}.note{background:#1ed760;color:#0d2a18;border-radius:50%;width:48px;height:48px;display:grid;place-items:center;font-size:1.5rem;flex:none}
-.bar{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:auto;background:#1b2822;border-top:1px solid #fff3;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.bar{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);max-width:640px;margin:auto;background:#1b2822;border-top:1px solid #fff3;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}
 .bar button{display:grid;justify-items:center;gap:3px;background:none;border:0;border-radius:14px;padding:8px 0;color:#b7c8be;font:600 .7rem system-ui}.bar .on{background:#2c4438;color:#d6f5df}
 .app .toast{bottom:100px}.pick{display:inline-block}figure{margin:0}figure img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
 /* Playa de fondo mientras no haya foto de portada */

@@ -115,7 +115,7 @@ const shrink=file=>new Promise((ok,no)=>{const img=new Image(), url=URL.createOb
 const tripFields=t=>[F('name','Nombre del viaje',{required:true,defaultValue:t?.name}),F('dest','Destino',{required:true,defaultValue:t?.dest}),F('time','Hora de salida',{type:'time',defaultValue:t?.time}),
   F('start','Salida',{type:'date',required:true,defaultValue:t?.start}),F('end','Regreso',{type:'date',required:true,defaultValue:t?.end})]
 
-const P={home:'M3 12l9-7 9 7-9 7zM8 12q2-2 4 0t4 0',plan:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',res:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM9 7v10',money:'M4 7h15v13H4zM4 7l11-4v4M15 13h4',places:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',more:'M5 12h.1M12 12h.1M19 12h.1',polls:'M4 20v-8h4v8M10 20V4h4v16M16 20v-11h4v11',wheel:'M12 3a9 9 0 100 18 9 9 0 100-18M12 3v18M3 12h18M6 6l12 12M18 6L6 18',photos:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 100-7'}
+const P={songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3M20 16a3 3 0 11-3-3 3 3 0 013 3',home:'M3 12l9-7 9 7-9 7zM8 12q2-2 4 0t4 0',plan:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',res:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM9 7v10',money:'M4 7h15v13H4zM4 7l11-4v4M15 13h4',places:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',more:'M5 12h.1M12 12h.1M19 12h.1',polls:'M4 20v-8h4v8M10 20V4h4v16M16 20v-11h4v11',wheel:'M12 3a9 9 0 100 18 9 9 0 100-18M12 3v18M3 12h18M6 6l12 12M18 6L6 18',photos:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 100-7'}
 const Icon=({n})=><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]}/></svg>
 const Pick=({on,children,className})=><label className={className}>{children}<input className="hide" type="file" accept="image/*" multiple onChange={e=>{on([...e.target.files]);e.target.value=''}}/></label>
 const long=d=>new Date(d+'T00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})
@@ -147,7 +147,7 @@ function Home({t,save,go,cover}){
       <span>Salida del grupo: {t.time?t.time+' h':'horario sin definir'}</span><Timer t={t}/>
       <button className="link" onClick={()=>go('more')}>Editar destino y fechas</button><Weather dest={t.dest}/>
     </div>
-    <div className="grid">{[['money','Cargar gasto'],['plan','Nuevo plan'],['polls','Crear votación'],['places','Ver lugares']].map(([k,l])=><button key={k} className="tile" onClick={()=>go(k)}><Icon n={k}/>{l}</button>)}</div>
+    <div className="grid">{[['money','Cargar gasto'],['plan','Nuevo plan'],['polls','Crear votación'],['songs','Sugerir canción']].map(([k,l])=><button key={k} className="tile" onClick={()=>go(k)}><Icon n={k}/>{l}</button>)}</div>
     <div className="card spotify"><span className="note">♫</span><div><b>Playlist oficial del viaje</b><br/>{t.spotify?<a href={t.spotify} target="_blank" rel="noreferrer">Abrir en Spotify</a>:'Sin enlace todavía'}</div>
       <button className="link" onClick={()=>setEdit(!edit)}>Editar enlace</button></div>
     {edit&&<Form fields={[F('url','Enlace de la playlist',{type:'url',required:true,pattern:'https://open\\.spotify\\.com/.*',defaultValue:t.spotify})]} submit="Guardar enlace" onSave={v=>{save({spotify:v.url});setEdit(false)}}/>}
@@ -195,6 +195,6 @@ export default function App(){
       <h2>Editar el viaje</h2>
       <Form key={t.id} fields={tripFields(t)} submit="Guardar cambios" onSave={v=>{if(checkDates(v)){save(v);say('Viaje actualizado')}return false}}/>
       <Del on={()=>{setTrips(trips.filter(x=>x.id!==t.id));setId(null)}}/></>}
-    <nav className="bar">{[['home','Inicio'],['plan','Itinerario'],['res','Reservas'],['money','Gastos'],['places','Lugares'],['more','Más']].map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}><Icon n={k}/>{l}</button>)}</nav>
+    <nav className="bar">{[['home','Inicio'],['plan','Itinerario'],['money','Gastos'],['more','Más']].map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}><Icon n={k}/>{l}</button>)}</nav>
   </main>
 }
