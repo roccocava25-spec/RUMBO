@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from 'react'
+import {sb,ok,load,save as dbSave,createTrip} from './db.js'
 import {cents,money,split,balances,settle} from './logic.js'
-const KEY='rumbo-v1', uid=()=>Math.random().toString(36).slice(2,10)
-const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return[]}}
+const uid=()=>crypto.randomUUID()
 const day=d=>d?new Date(d+'T00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'}):''
 const today=()=>new Date(new Date().setHours(0,0,0,0))
 const countdown=t=>{const n=Math.round((new Date(t.start+'T00:00')-today())/864e5)
@@ -158,43 +158,79 @@ function Photos({t,save,who,say}){
   const list=t.photos||[]
   const add=async files=>{try{const n=await Promise.all(files.map(async f=>({id:uid(),by:who,src:await shrink(f)})));save({photos:[...list,...n]})}catch{say('No se pudo leer una imagen',true)}}
   return <><Pick className="btn pick" on={add}>Subir fotos</Pick>
-    <div className="grid">{list.map(p=><figure key={p.id}><img src={p.src} alt="Foto del viaje"/><figcaption>Subió {t.members.find(m=>m.id===p.by)?.name}<br/><a href={p.src} download={`viaje-${p.id}.jpg`}>Descargar</a> <Del on={()=>save({photos:list.filter(x=>x.id!==p.id)})}/></figcaption></figure>)}</div></>
+    <div className="grid">{list.map(p=><figure key={p.id}><img src={p.src} alt="Foto del viaje"/><figcaption>Subió {t.members.find(m=>m.id===p.by)?.name}<br/><a href={p.src+'&download=viaje.jpg'}>Descargar</a> <Del on={()=>save({photos:list.filter(x=>x.id!==p.id)})}/></figcaption></figure>)}</div></>
+}
+
+function Login({join,say,note}){
+  const [isNew,setNew]=useState(!!join)
+  const go=v=>{(async()=>{
+    const r=isNew?await sb.auth.signUp({email:v.email,password:v.password,options:{data:{name:v.name},emailRedirectTo:location.href}})
+      :await sb.auth.signInWithPassword({email:v.email,password:v.password})
+    if(r.error) say(r.error.message,true); else if(!r.data.session) say('Revisá tu email para confirmar la cuenta')
+  })();return false}
+  return <main>{note}<header className="brand"><h1>Rumbo</h1><p>{join?'Te invitaron a un viaje. Entrá para sumarte.':'El viaje del grupo, en un solo lugar.'}</p></header>
+    <Form key={String(isNew)} fields={[...(isNew?[F('name','Tu nombre',{required:true})]:[]),F('email','Email',{type:'email',required:true}),F('password','Contraseña',{type:'password',required:true,minLength:6})]} submit={isNew?'Crear cuenta':'Entrar'} onSave={go}/>
+    <button className="link" onClick={()=>setNew(!isNew)}>{isNew?'Ya tengo cuenta':'Crear una cuenta nueva'}</button></main>
+}
+function Invite({t,say}){
+  const url=`${location.origin}/?join=${t.code}`
+  const share=async()=>{try{if(navigator.share)await navigator.share({title:t.name,url});else{await navigator.clipboard.writeText(url);say('Enlace copiado')}}catch{}}
+  return <div className="card"><h3>Invitá a tus amigos</h3><p style={{wordBreak:'break-all'}}>{url}</p><button className="btn" onClick={share}>Compartir enlace</button></div>
 }
 
 export default function App(){
-  const [trips,setTrips]=useState(load),[id,setId]=useState(null),[tab,setTab]=useState('home'),[toast,setToast]=useState(null),[me,setMe]=useState('')
+  const [user,setUser]=useState(undefined),[trips,setTrips]=useState(null),[id,setId]=useState(null),[tab,setTab]=useState('home'),[toast,setToast]=useState(null)
   const say=(text,bad)=>setToast({text,bad})
-  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(trips))}catch{say('No se pudo guardar: el almacenamiento está lleno o bloqueado',true)}},[trips])
-  useEffect(()=>{if(toast){const x=setTimeout(()=>setToast(null),3000);return()=>clearTimeout(x)}},[toast])
+  const join=new URLSearchParams(location.search).get('join'), uidMe=user?.id
+  const reload=async()=>{try{setTrips(await load())}catch(e){say('No se pudo cargar: '+e.message,true)}}
+  useEffect(()=>{const {data}=sb.auth.onAuthStateChange((_,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[])
+  useEffect(()=>{
+    if(!uidMe){setTrips(null);setId(null);return}
+    (async()=>{
+      if(join){try{const tid=ok(await sb.rpc('join_trip',{code:join,display_name:user.user_metadata.name||user.email.split('@')[0]}));history.replaceState(null,'','/');setId(tid)}
+        catch(e){say(e.message,true)}}
+      await reload()})()
+    let timer; const later=()=>{clearTimeout(timer);timer=setTimeout(reload,300)}
+    const ch=sb.channel('cambios')
+    for(const table of ['trips','members','items','votes']) ch.on('postgres_changes',{event:'*',schema:'public',table},later)
+    ch.subscribe(); window.addEventListener('focus',later)
+    return()=>{clearTimeout(timer);sb.removeChannel(ch);window.removeEventListener('focus',later)}
+  },[uidMe])
+  useEffect(()=>{if(toast){const x=setTimeout(()=>setToast(null),4000);return()=>clearTimeout(x)}},[toast])
   useEffect(()=>{window.scrollTo(0,0)},[tab,id])
-  const t=trips.find(x=>x.id===id)
-  const save=p=>setTrips(all=>all.map(x=>x.id===id?{...x,...p}:x))
-  const checkDates=v=>v.end>=v.start||(say('El regreso no puede ser antes de la salida',true),false)
   const note=toast&&<div role="status" className={'toast'+(toast.bad?' bad':'')}>{toast.text}</div>
-  if(!t) return <main>{note}<header className="brand"><h1>Rumbo</h1><p>El viaje del grupo, en un solo lugar.</p></header>
-    {trips.map(x=><button key={x.id} className="hero" style={x.cover&&{backgroundImage:`url(${x.cover})`}} onClick={()=>{setId(x.id);setMe(x.members[0].id);setTab('home')}}>
+  if(user===null) return <Login join={join} say={say} note={note}/>
+  if(!user||!trips) return <main>{note}<p>Cargando…</p><button className="link" onClick={reload}>Reintentar</button></main>
+  const t=trips.find(x=>x.id===id)
+  const checkDates=v=>v.end>=v.start||(say('El regreso no puede ser antes de la salida',true),false)
+  if(!t) return <main>{note}<header className="brand"><h1>Rumbo</h1><p>Hola, {user.user_metadata.name||user.email}</p></header>
+    {trips.map(x=><button key={x.id} className="hero" style={x.cover&&{backgroundImage:`url(${x.cover})`}} onClick={()=>{setId(x.id);setTab('home')}}>
       <h2>{x.name}</h2><span>{x.dest}</span><b>{countdown(x)}</b></button>)}
     <h2>Crear un viaje</h2>
-    <Form fields={[...tripFields(),F('who','Tu nombre',{required:true})]} submit="Crear viaje" onSave={({who,...v})=>{if(!checkDates(v))return false
-      const n={...v,id:uid(),members:[{id:uid(),name:who,admin:true}],plan:[],res:[],places:[],songs:[],polls:[],expenses:[]}
-      setTrips([...trips,n]);setId(n.id);setMe(n.members[0].id);setTab('home');say('Viaje creado')}}/></main>
-  const who=me||t.members[0].id
-  const titles={plan:'Itinerario',res:'Reservas',money:'Gastos',places:'Lugares',more:'Más',polls:'Votaciones',wheel:'Ruleta',photos:'Fotos',songs:'Playlist'}
-  const cover=f=>f&&shrink(f).then(c=>{save({cover:c});say('Portada actualizada')},()=>say('No se pudo leer esa imagen',true))
+    <Form fields={tripFields()} submit="Crear viaje" onSave={(v,f)=>{if(!checkDates(v))return false
+      createTrip(v).then(async n=>{await reload();setId(n);setTab('home');f.reset();say('Viaje creado')},e=>say('No se pudo crear: '+e.message,true));return false}}/>
+    <button className="link" onClick={()=>sb.auth.signOut()}>Cerrar sesión</button></main>
+  const save=async p=>{setTrips(all=>all.map(x=>x.id===t.id?{...x,...p}:x))
+    try{await dbSave(t,p,uidMe)}catch(e){say('No se pudo guardar: '+e.message,true)}
+    await reload()}
+  const remove=async()=>{try{ok(await sb.from('trips').delete().eq('id',t.id));setId(null);await reload()}catch(e){say(e.message,true)}}
+  const titles={plan:'Itinerario',money:'Gastos',more:'Más',polls:'Votaciones',wheel:'Ruleta',photos:'Fotos',songs:'Playlist'}
+  const cover=f=>f&&shrink(f).then(c=>save({cover:c}),()=>say('No se pudo leer esa imagen',true))
+  const admin=t.members.find(m=>m.id===uidMe)?.admin
   return <main className="app">{note}
     <nav className="top"><button className="brandbtn" onClick={()=>setId(null)}><span className="logo">✈</span>{t.name}</button>
-      <select aria-label="Soy" value={who} onChange={e=>setMe(e.target.value)}>{t.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></nav>
+      <span>{t.members.find(m=>m.id===uidMe)?.name}</span></nav>
     {tab!=='home'&&<h1>{titles[tab]}</h1>}
     {tab==='home'?<Home key={t.id} t={t} save={save} go={setTab} cover={cover}/>
-    :LISTS[tab]?<List key={tab} cfg={LISTS[tab]} items={t[tab]} change={v=>save({[tab]:v})} me={who} say={say}/>
-    :tab==='money'?<Money t={t} save={save} say={say}/>:tab==='polls'?<Polls t={t} save={save} me={who} say={say}/>
-    :tab==='wheel'?<Wheel members={t.members}/>:tab==='photos'?<Photos t={t} save={save} who={who} say={say}/>:<>
+    :LISTS[tab]?<List key={tab} cfg={LISTS[tab]} items={t[tab]} change={v=>save({[tab]:v})} me={uidMe} say={say}/>
+    :tab==='money'?<Money t={t} save={save} say={say}/>:tab==='polls'?<Polls t={t} save={save} me={uidMe} say={say}/>
+    :tab==='wheel'?<Wheel members={t.members}/>:tab==='photos'?<Photos t={t} save={save} who={uidMe} say={say}/>:<>
       <div className="grid">{['polls','songs','wheel','photos'].map(k=><button key={k} className="tile" onClick={()=>setTab(k)}>{titles[k]}</button>)}</div>
+      <Invite t={t} say={say}/>
       <div className="card"><h3>Integrantes</h3>{t.members.map(m=><div className="line" key={m.id}><span>{m.name}</span><small>{m.admin?'Admin':'Participante'}</small></div>)}</div>
-      <Form fields={[F('n','Nombre de tu amigo o amiga',{required:true})]} submit="Agregar integrante" onSave={v=>{save({members:[...t.members,{id:uid(),name:v.n}]});say('Integrante agregado')}}/>
       <h2>Editar el viaje</h2>
-      <Form key={t.id} fields={tripFields(t)} submit="Guardar cambios" onSave={v=>{if(checkDates(v)){save(v);say('Viaje actualizado')}return false}}/>
-      <Del on={()=>{setTrips(trips.filter(x=>x.id!==t.id));setId(null)}}/></>}
+      <Form key={t.id} fields={tripFields(t)} submit="Guardar cambios" onSave={v=>{if(checkDates(v)){save(v);say('Cambios enviados')}return false}}/>
+      {admin&&<Del on={remove}/>}</>}
     <nav className="bar">{[['home','Inicio'],['plan','Itinerario'],['money','Gastos'],['more','Más']].map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}><Icon n={k}/>{l}</button>)}</nav>
   </main>
 }
