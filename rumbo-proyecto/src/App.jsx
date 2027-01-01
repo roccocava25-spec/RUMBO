@@ -112,8 +112,54 @@ const shrink=file=>new Promise((ok,no)=>{const img=new Image(), url=URL.createOb
   img.onload=()=>{const k=Math.min(1,1000/img.width), c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.75))}
   img.onerror=no;img.src=url})
-const tripFields=t=>[F('name','Nombre del viaje',{required:true,defaultValue:t?.name}),F('dest','Destino',{required:true,defaultValue:t?.dest}),
+const tripFields=t=>[F('name','Nombre del viaje',{required:true,defaultValue:t?.name}),F('dest','Destino',{required:true,defaultValue:t?.dest}),F('time','Hora de salida',{type:'time',defaultValue:t?.time}),
   F('start','Salida',{type:'date',required:true,defaultValue:t?.start}),F('end','Regreso',{type:'date',required:true,defaultValue:t?.end})]
+
+const P={home:'M3 12l9-7 9 7-9 7zM8 12q2-2 4 0t4 0',plan:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',res:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM9 7v10',money:'M4 7h15v13H4zM4 7l11-4v4M15 13h4',places:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',more:'M5 12h.1M12 12h.1M19 12h.1',polls:'M4 20v-8h4v8M10 20V4h4v16M16 20v-11h4v11',wheel:'M12 3a9 9 0 100 18 9 9 0 100-18M12 3v18M3 12h18M6 6l12 12M18 6L6 18',photos:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 100-7'}
+const Icon=({n})=><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]}/></svg>
+const Pick=({on,children,className})=><label className={className}>{children}<input className="hide" type="file" accept="image/*" multiple onChange={e=>{on([...e.target.files]);e.target.value=''}}/></label>
+const long=d=>new Date(d+'T00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})
+
+function Timer({t}){
+  const [now,set]=useState(Date.now())
+  useEffect(()=>{const i=setInterval(()=>set(Date.now()),1000);return()=>clearInterval(i)},[])
+  const ms=new Date(t.start+'T'+(t.time||'00:00'))-now
+  if(ms<=0) return <p className="big-msg">{countdown(t)}</p>
+  const s=Math.floor(ms/1000)
+  return <div className="timer">{[[Math.floor(s/86400),'días'],[Math.floor(s/3600)%24,'horas'],[Math.floor(s/60)%60,'minutos'],[s%60,'segundos']].map(([v,l])=><div key={l}><b>{String(v).padStart(2,'0')}</b><small>{l}</small></div>)}</div>
+}
+function Weather({dest}){
+  const [w,set]=useState('Cargando clima…')
+  useEffect(()=>{let on=true;set('Cargando clima…');(async()=>{try{
+    const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name='+encodeURIComponent(dest))).json()
+    const {latitude:a,longitude:o}=g.results[0]
+    const d=(await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${a}&longitude=${o}&timezone=auto&forecast_days=1&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max`)).json()).daily
+    on&&set(`Máx. ${Math.round(d.temperature_2m_max[0])}°, mín. ${Math.round(d.temperature_2m_min[0])}°, lluvia ${d.precipitation_probability_max[0]}%`)
+  }catch{on&&set('No disponible en este momento')}})();return()=>{on=false}},[dest])
+  return <div className="weather"><b>Clima de hoy en {dest}</b><span>{w}</span></div>
+}
+function Home({t,save,go,cover}){
+  const [edit,setEdit]=useState(false)
+  return <>
+    <div className="hero big" style={t.cover&&{backgroundImage:`linear-gradient(90deg,#0f3528cc,#0f352833),url(${t.cover})`}}>
+      <Pick className="cam" on={f=>cover(f[0])}><Icon n="photos"/></Pick>
+      <h1>{t.dest}</h1><span>{long(t.start)} al {long(t.end)}</span>
+      <span>Salida del grupo: {t.time?t.time+' h':'horario sin definir'}</span><Timer t={t}/>
+      <button className="link" onClick={()=>go('more')}>Editar destino y fechas</button><Weather dest={t.dest}/>
+    </div>
+    <div className="grid">{[['money','Cargar gasto'],['plan','Nuevo plan'],['polls','Crear votación'],['places','Ver lugares']].map(([k,l])=><button key={k} className="tile" onClick={()=>go(k)}><Icon n={k}/>{l}</button>)}</div>
+    <div className="card spotify"><span className="note">♫</span><div><b>Playlist oficial del viaje</b><br/>{t.spotify?<a href={t.spotify} target="_blank" rel="noreferrer">Abrir en Spotify</a>:'Sin enlace todavía'}</div>
+      <button className="link" onClick={()=>setEdit(!edit)}>Editar enlace</button></div>
+    {edit&&<Form fields={[F('url','Enlace de la playlist',{type:'url',required:true,pattern:'https://open\\.spotify\\.com/.*',defaultValue:t.spotify})]} submit="Guardar enlace" onSave={v=>{save({spotify:v.url});setEdit(false)}}/>}
+    <div className="grid"><button className="tile" onClick={()=>go('wheel')}><Icon n="wheel"/>Ruleta de amigos</button><button className="tile light" onClick={()=>go('photos')}><Icon n="photos"/>Subir fotos</button></div>
+  </>
+}
+function Photos({t,save,who,say}){
+  const list=t.photos||[]
+  const add=async files=>{try{const n=await Promise.all(files.map(async f=>({id:uid(),by:who,src:await shrink(f)})));save({photos:[...list,...n]})}catch{say('No se pudo leer una imagen',true)}}
+  return <><Pick className="btn pick" on={add}>Subir fotos</Pick>
+    <div className="grid">{list.map(p=><figure key={p.id}><img src={p.src} alt="Foto del viaje"/><figcaption>Subió {t.members.find(m=>m.id===p.by)?.name}<br/><a href={p.src} download={`viaje-${p.id}.jpg`}>Descargar</a> <Del on={()=>save({photos:list.filter(x=>x.id!==p.id)})}/></figcaption></figure>)}</div></>
+}
 
 export default function App(){
   const [trips,setTrips]=useState(load),[id,setId]=useState(null),[tab,setTab]=useState('home'),[toast,setToast]=useState(null),[me,setMe]=useState('')
@@ -133,24 +179,22 @@ export default function App(){
       const n={...v,id:uid(),members:[{id:uid(),name:who,admin:true}],plan:[],res:[],places:[],songs:[],polls:[],expenses:[]}
       setTrips([...trips,n]);setId(n.id);setMe(n.members[0].id);setTab('home');say('Viaje creado')}}/></main>
   const who=me||t.members[0].id
-  const next=t.plan.filter(a=>!a.done&&new Date(a.date+'T00:00')>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).slice(0,3)
-  const tabs={...LISTS,money:{title:'Gastos',icon:'💸'},polls:{title:'Votaciones',icon:'🗳️'},wheel:{title:'Ruleta',icon:'🎡'}}
-  return <main>{note}
-    <nav className="top"><button className="link" onClick={()=>tab==='home'?setId(null):setTab('home')}>‹ {tab==='home'?'Mis viajes':t.name}</button>
-      <label>Soy <select value={who} onChange={e=>setMe(e.target.value)}>{t.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></nav>
-    {tab==='home'?<>
-      <div className="hero big" style={t.cover&&{backgroundImage:`url(${t.cover})`}}><h1>{t.name}</h1><span>{t.dest}, {day(t.start)} al {day(t.end)}</span><b>{countdown(t)}</b></div>
-      <div className="grid">{Object.entries(tabs).map(([k,c])=><button key={k} className="card tile" onClick={()=>setTab(k)}><span>{c.icon}</span>{c.title}</button>)}</div>
-      <div className="card dark"><h3>Gastos del grupo</h3><p className="total">${money(t.expenses.reduce((a,e)=>a+e.total,0))}</p></div>
-      <div className="card"><h3>Próximas actividades</h3>{next.length?next.map(a=><p key={a.id}>{day(a.date)} {a.time} {a.name}</p>):<p>Cargá actividades en Itinerario.</p>}</div>
+  const titles={plan:'Itinerario',res:'Reservas',money:'Gastos',places:'Lugares',more:'Más',polls:'Votaciones',wheel:'Ruleta',photos:'Fotos',songs:'Playlist'}
+  const cover=f=>f&&shrink(f).then(c=>{save({cover:c});say('Portada actualizada')},()=>say('No se pudo leer esa imagen',true))
+  return <main className="app">{note}
+    <nav className="top"><button className="brandbtn" onClick={()=>setId(null)}><span className="logo">✈</span>{t.name}</button>
+      <select aria-label="Soy" value={who} onChange={e=>setMe(e.target.value)}>{t.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></nav>
+    {tab!=='home'&&<h1>{titles[tab]}</h1>}
+    {tab==='home'?<Home key={t.id} t={t} save={save} go={setTab} cover={cover}/>
+    :LISTS[tab]?<List key={tab} cfg={LISTS[tab]} items={t[tab]} change={v=>save({[tab]:v})} me={who} say={say}/>
+    :tab==='money'?<Money t={t} save={save} say={say}/>:tab==='polls'?<Polls t={t} save={save} me={who} say={say}/>
+    :tab==='wheel'?<Wheel members={t.members}/>:tab==='photos'?<Photos t={t} save={save} who={who} say={say}/>:<>
+      <div className="grid">{['polls','songs','wheel','photos'].map(k=><button key={k} className="tile" onClick={()=>setTab(k)}>{titles[k]}</button>)}</div>
       <div className="card"><h3>Integrantes</h3>{t.members.map(m=><div className="line" key={m.id}><span>{m.name}</span><small>{m.admin?'Admin':'Participante'}</small></div>)}</div>
       <Form fields={[F('n','Nombre de tu amigo o amiga',{required:true})]} submit="Agregar integrante" onSave={v=>{save({members:[...t.members,{id:uid(),name:v.n}]});say('Integrante agregado')}}/>
-      <label className="card">Foto de portada<input type="file" accept="image/*" onChange={e=>{const f=e.target.files[0];if(f)shrink(f).then(cover=>{save({cover});say('Portada actualizada')},()=>say('No se pudo leer esa imagen',true))}}/></label>
-      <details><summary>Editar o borrar el viaje</summary>
-        <Form key={t.id} fields={tripFields(t)} submit="Guardar cambios" onSave={v=>{if(checkDates(v)){save(v);say('Viaje actualizado')}return false}}/>
-        <Del on={()=>{setTrips(trips.filter(x=>x.id!==t.id));setId(null)}}/></details>
-    </>:<><h1>{tabs[tab].title}</h1>
-      {LISTS[tab]?<List key={tab} cfg={LISTS[tab]} items={t[tab]} change={v=>save({[tab]:v})} me={who} say={say}/>
-      :tab==='money'?<Money t={t} save={save} say={say}/>:tab==='polls'?<Polls t={t} save={save} me={who} say={say}/>:<Wheel members={t.members}/>}</>}
+      <h2>Editar el viaje</h2>
+      <Form key={t.id} fields={tripFields(t)} submit="Guardar cambios" onSave={v=>{if(checkDates(v)){save(v);say('Viaje actualizado')}return false}}/>
+      <Del on={()=>{setTrips(trips.filter(x=>x.id!==t.id));setId(null)}}/></>}
+    <nav className="bar">{[['home','Inicio'],['plan','Itinerario'],['res','Reservas'],['money','Gastos'],['places','Lugares'],['more','Más']].map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}><Icon n={k}/>{l}</button>)}</nav>
   </main>
 }
